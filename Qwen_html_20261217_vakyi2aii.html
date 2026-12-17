@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Поиск дублей amoCRM v5</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background:#f4f6fa; margin:0; padding:24px; color:#1f2937; }
+  h1 { margin:0 0 4px; font-size:24px; }
+  .subtitle { color:#6b7280; margin-bottom:20px; font-size:14px; }
+  .dropzone { border:2px dashed #cbd5e1; border-radius:12px; padding:36px; text-align:center; background:#fff; cursor:pointer; transition:.2s; }
+  .dropzone:hover,.dropzone.drag { border-color:#3b82f6; background:#eff6ff; }
+  .dropzone p { margin:6px 0; color:#6b7280; }
+  .controls { background:#fff; padding:14px 20px; border-radius:12px; margin:14px 0; display:flex; gap:18px; flex-wrap:wrap; align-items:center; box-shadow:0 1px 3px rgba(0,0,0,.05); }
+  .controls label { font-size:14px; color:#374151; cursor:pointer; }
+  .controls input[type=range] { width:140px; vertical-align:middle; }
+  .controls button { background:#3b82f6; color:#fff; border:none; padding:8px 16px; border-radius:8px; cursor:pointer; font-size:14px; font-weight:500; }
+  .controls button:hover { background:#2563eb; }
+  .controls button:disabled { background:#9ca3af; cursor:not-allowed; }
+  .controls button.secondary { background:#e5e7eb; color:#1f2937; }
+  .controls button.secondary:hover { background:#d1d5db; }
+  .controls button.danger { background:#fee2e2; color:#991b1b; }
+  .controls button.danger:hover { background:#fecaca; }
+  .controls button.cancel { background:#fef3c7; color:#92400e; }
+  .controls button.cancel:hover { background:#fde68a; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:14px 0; }
+  .stat-card { background:#fff; padding:14px; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,.05); }
+  .stat-card .label { font-size:11px; color:#6b7280; text-transform:uppercase; letter-spacing:.5px; }
+  .stat-card .value { font-size:22px; font-weight:600; margin-top:2px; }
+  .progress-wrap { background:#fff; border-radius:12px; padding:16px 20px; margin:14px 0; box-shadow:0 1px 3px rgba(0,0,0,.05); display:none; }
+  .progress-wrap.active { display:block; }
+  .progress-bar { height:8px; background:#e5e7eb; border-radius:4px; overflow:hidden; margin-top:8px; }
+  .progress-fill { height:100%; background:linear-gradient(90deg,#3b82f6,#60a5fa); transition:width .2s; width:0%; }
+  .progress-text { font-size:13px; color:#6b7280; display:flex; justify-content:space-between; }
+  .group { background:#fff; border-radius:12px; margin:10px 0; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,.05); }
+  .group-header { padding:12px 18px; background:#f9fafb; border-bottom:1px solid #e5e7eb; display:flex; justify-content:space-between; align-items:center; cursor:pointer; flex-wrap:wrap; gap:8px; }
+  .group-header:hover { background:#f3f4f6; }
+  .badge { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; margin-left:4px; font-weight:500; }
+  .badge.phone { background:#dbeafe; color:#1e40af; }
+  .badge.email { background:#dcfce7; color:#166534; }
+  .badge.web { background:#f3e8ff; color:#6b21a8; }
+  .badge.name { background:#fef3c7; color:#92400e; }
+  .badge.company { background:#fce7f3; color:#9d174d; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th,td { padding:8px 12px; text-align:left; border-bottom:1px solid #f1f5f9; vertical-align:top; }
+  th { background:#f9fafb; font-size:11px; text-transform:uppercase; color:#374151; font-weight:600; }
+  tr:hover { background:#fafbfc; }
+  .muted { color:#9ca3af; font-size:12px; }
+  .match-reason { font-size:12px; color:#475569; margin-top:4px; padding:6px 10px; background:#f8fafc; border-radius:6px; border-left:3px solid #3b82f6; }
+  .match-reason b { color:#1e293b; }
+  .empty { text-align:center; padding:40px; color:#9ca3af; }
+  details > summary { list-style:none; cursor:pointer; }
+  details > summary::-webkit-details-marker { display:none; }
+  .chevron { display:inline-block; transition:.2s; margin-right:6px; }
+  details[open] .chevron { transform:rotate(90deg); }
+  .actions { display:flex; gap:6px; flex-wrap:wrap; }
+  .btn-sm { padding:4px 10px; border-radius:6px; border:1px solid #d1d5db; background:#fff; cursor:pointer; font-size:12px; }
+  .btn-sm:hover { background:#f3f4f6; }
+  .btn-sm.primary { background:#3b82f6; color:#fff; border-color:#3b82f6; }
+  .btn-sm.primary:hover { background:#2563eb; }
+  .toast { position:fixed; bottom:24px; right:24px; background:#1f2937; color:#fff; padding:12px 20px; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,.15); z-index:1000; opacity:0; transform:translateY(20px); transition:.3s; }
+  .toast.show { opacity:1; transform:translateY(0); }
+  .load-more { text-align:center; padding:16px; }
+  .load-more button { background:#fff; border:1px solid #d1d5db; padding:10px 20px; border-radius:8px; cursor:pointer; font-size:14px; }
+  .load-more button:hover { background:#f9fafb; }
+  .big-group-warning { background:#fef3c7; border:1px solid #fcd34d; padding:8px 12px; border-radius:6px; font-size:12px; color:#92400e; margin:8px 18px; }
+  .company-cell { color:#9d174d; font-weight:500; }
+</style>
+</head>
+<body>
+
+<h1>🔍 Поиск дублей в amoCRM <span style="font-size:13px;color:#9ca3af">v5 · +компания</span></h1>
+<p class="subtitle">5 каналов: телефон, email, сайт, имя, <b>компания</b>. Оптимизирован для 25 000+ записей.</p>
+
+<div class="dropzone" id="dropzone">
+  <div style="font-size:38px">📁</div>
+  <p><strong>Перетащите файл</strong> или кликните для выбора (.xlsx / .xls)</p>
+  <p class="muted">Поддерживаются выгрузки amoCRM: сделки, компании, контакты</p>
+  <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none">
+</div>
+
+<div class="controls" id="controls" style="display:none">
+  <label>Порог имён:
+    <input type="range" id="threshold" min="0.6" max="0.95" step="0.05" value="0.8">
+    <span id="thresholdVal">0.80</span>
+  </label>
+  <label><input type="checkbox" id="byPhone" checked> 📞 телефон</label>
+  <label><input type="checkbox" id="byEmail" checked> ✉️ email</label>
+  <label><input type="checkbox" id="byWeb" checked> 🌐 сайт</label>
+  <label><input type="checkbox" id="byName" checked> 👤 имя</label>
+  <label><input type="checkbox" id="byCompany" checked> 🏢 компания</label>
+  <button id="reanalyze">🔄 Пересчитать</button>
+  <button id="cancelBtn" class="cancel" style="display:none">⏹ Отменить</button>
+  <button id="exportBtn" class="secondary">📥 Экспорт (XLSX)</button>
+  <button id="copyIdsBtn" class="secondary">📋 ID дублей</button>
+  <button id="clearBtn" class="danger">🗑 Очистить</button>
+  <span class="muted" id="fileInfo"></span>
+</div>
+
+<div class="progress-wrap" id="progressWrap">
+  <div class="progress-text">
+    <span id="progressStage">Подготовка...</span>
+    <span id="progressPercent">0%</span>
+  </div>
+  <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+</div>
+
+<div class="stats" id="stats" style="display:none"></div>
+<div id="results"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ УТИЛИТЫ ============ */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const STOP = ['idem','выставка','2026','2025','2024','2023','2022','2021','2020','2019','2018','2017','2016','2015','2014','2013','2012','2011','2010','2009','2008','2007','2006','2005','2004','2003','2002','2001','2000','сотрудничество','дизайнер','архитектор','частный','начинающий','помощник','комплектатор','декоратор','менеджер','руководитель','автоконтакт','входящий','пропущенный','заявка','ооо','ип','зао','пао','ао','нтд','мероприятие','от','для','по','идем','idем','текстиля','общественных','пространств','художник','арт','комплектация','два объекта','на расчет','мелкие','столярщики','швейное','производство','изголовья','для кроватей','стеновые','панели','вышивка','в дом','шторы','для себя','дом'];
+const GENERIC = new Set(['название не указано','клиент','частник','заказчик','мебельщик','поставщик','нет имени','не звонить и не писать','новая заявка из facebook ads','кандидат на б/з','кандидат на бизнес-завтрак','частный клиент','представитель заказчика','застройщик','строитель','муж','девелопер','бюджетное учреждение','госучреждение','строительная компания','компания','самозанятый','дизайн-студия','производство мебели','производство торгового оборудования','подрядчик','дизайнер','конкурент','другое (b2b)','идем']);
+
+function cleanName(s){
+  if(!s) return '';
+  let n = String(s).toLowerCase();
+  STOP.forEach(w => n = n.replace(new RegExp('(^|\\s)'+w+'($|\\s)','gi'),' '));
+  n = n.replace(/[«»"'.,()#_\-\/\\|!?*:]/g,' ').replace(/\s+/g,' ').trim();
+  return n;
+}
+function isGenericName(raw){
+  const n = String(raw||'').toLowerCase().trim();
+  if(!n) return true;
+  if(GENERIC.has(n)) return true;
+  if(/^[\+\d\s\(\)\-]+$/.test(n)) return true;
+  if(/^(https?:)?\/\//.test(n) || n.includes('www.')) return true;
+  if(n.includes('@')) return true;
+  const c = cleanName(n);
+  if(!c || c.length < 4) return true;
+  const tokens = c.split(' ');
+  const cyr = /[а-яё]/.test(c);
+  if(tokens.length === 1 && cyr) return true;
+  return false;
+}
+
+function extractPhones(cell){
+  const out = [];
+  String(cell||'').match(/\d[\d\s\-()]{8,}\d/g)?.forEach(run => {
+    let d = run.replace(/\D/g,'');
+    if(d.length===11 && (d[0]==='7'||d[0]==='8')) d = d.slice(1);
+    if(d.length===10) out.push(d);
+  });
+  return out;
+}
+function extractEmails(cell){
+  return (String(cell||'').match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g)||[])
+    .map(e=>e.toLowerCase());
+}
+function extractDomain(cell){
+  const m = String(cell||'').toLowerCase().match(/(?:https?:\/\/)?(?:www\.)?([a-z0-9а-я-]+\.[a-zа-я]{2,})/);
+  return m ? m[1] : '';
+}
+
+function lev(a,b,maxDist){
+  const la=a.length, lb=b.length;
+  if(Math.abs(la-lb) > maxDist) return maxDist+1;
+  if(la===0) return lb;
+  if(lb===0) return la;
+  let prev = new Array(lb+1);
+  let curr = new Array(lb+1);
+  for(let j=0;j<=lb;j++) prev[j]=j;
+  for(let i=1;i<=la;i++){
+    curr[0]=i;
+    let minInRow=i;
+    for(let j=1;j<=lb;j++){
+      const cost = a[i-1]===b[j-1] ? 0 : 1;
+      curr[j] = Math.min(prev[j]+1, curr[j-1]+1, prev[j-1]+cost);
+      if(curr[j]<minInRow) minInRow=curr[j];
+    }
+    if(minInRow > maxDist) return maxDist+1;
+    [prev,curr] = [curr,prev];
+  }
+  return prev[lb];
+}
+function sim(a,b){
+  const m=Math.max(a.length,b.length);
+  if(m===0) return 1;
+  const d=lev(a,b,Math.ceil(m*(1-0.6)));
+  return 1 - d/m;
+}
+
+/* ============ ПАРСИНГ ============ */
+let RAW=[], TYPE='', HEADERS=[];
+let CANCELLED = false;
+
+async function parseFile(file){
+  clearAll();
+  showProgress('Чтение файла...', 0);
+  await sleep(0);
+  
+  const rd = new FileReader();
+  const data = await new Promise((res,rej) => {
+    rd.onload = e => res(new Uint8Array(e.target.result));
+    rd.onerror = rej;
+    rd.readAsArrayBuffer(file);
+  });
+  
+  showProgress('Парсинг Excel...', 30);
+  await sleep(0);
+  
+  const wb = XLSX.read(data, {type:'array', cellDates:false});
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:''});
+  if(!rows.length){ alert('Файл пуст'); hideProgress(); return; }
+  HEADERS = Object.keys(rows[0]);
+  TYPE = HEADERS.includes('Название сделки') ? 'leads' : (HEADERS.includes('Наименование') ? 'companies' : 'unknown');
+  if(TYPE==='unknown'){ alert('Не удалось определить формат'); hideProgress(); return; }
+
+  showProgress(`Обработка ${rows.length} записей...`, 50);
+  await sleep(0);
+
+  RAW = rows.map(r=>{
+    const id = String(r['ID']||'').trim();
+    if(!/^\d+$/.test(id)) return null;
+    if(TYPE==='leads'){
+      const contact = r['Основной контакт']||r['Название сделки']||'';
+      return {
+        id, name: contact, sub: r['Компания контакта']||r['Компания']||'',
+        company: r['Компания']||r['Компания контакта']||'',
+        stage: r['Этап сделки']||'', manager: r['Ответственный']||'', created: r['Дата создания']||'',
+        phones: [r['Мобильный телефон (контакт)'],r['Рабочий телефон (контакт)'],r['Другой телефон (контакт)']].flatMap(extractPhones),
+        emails: [r['Рабочий email (контакт)'],r['Личный email (контакт)'],r['Другой email (контакт)']].flatMap(extractEmails),
+        domains: []
+      };
+    } else {
+      const fn = [r['Имя'],r['Фамилия']].filter(Boolean).join(' ');
+      return {
+        id, name: r['Наименование']||fn, sub: fn||r['Должность (контакт)']||'',
+        company: r['Компания']||'',
+        stage: r['Тип компании (компания)']||'', manager: r['Ответственный']||'', created: r['Дата создания']||'',
+        phones: [r['Мобильный телефон'],r['Рабочий телефон'],r['Другой телефон'],r['Домашний телефон'],r['Рабочий прямой телефон']].flatMap(extractPhones),
+        emails: [r['Рабочий email'],r['Личный email'],r['Другой email']].flatMap(extractEmails),
+        domains: [extractDomain(r['Web'])].filter(Boolean)
+      };
+    }
+  }).filter(Boolean);
+
+  document.getElementById('controls').style.display='flex';
+  document.getElementById('fileInfo').textContent =
+    `📄 ${file.name} · ${RAW.length} записей · формат: ${TYPE==='leads'?'сделки':'компании'}`;
+  
+  await analyze();
+}
+
+/* ============ ОЧИСТКА ============ */
+function clearAll(){
+  RAW=[]; HEADERS=[]; TYPE='';
+  window._groups=null; window._groupReasons=null;
+  document.getElementById('results').innerHTML='';
+  const s=document.getElementById('stats'); s.style.display='none'; s.innerHTML='';
+  hideProgress();
+  CANCELLED = false;
+}
+
+/* ============ ПРОГРЕСС ============ */
+function showProgress(stage, pct){
+  const w = document.getElementById('progressWrap');
+  w.classList.add('active');
+  document.getElementById('progressStage').textContent = stage;
+  document.getElementById('progressPercent').textContent = Math.round(pct)+'%';
+  document.getElementById('progressFill').style.width = pct+'%';
+}
+function hideProgress(){
+  document.getElementById('progressWrap').classList.remove('active');
+}
+
+/* ============ ГРУППИРОВКА ============ */
+async function analyze(){
+  CANCELLED = false;
+  document.getElementById('cancelBtn').style.display = 'inline-block';
+  
+  const th = parseFloat(document.getElementById('threshold').value);
+  const byP = byPhone.checked, byE = byEmail.checked, byW = byWeb.checked, byN = byName.checked, byC = byCompany.checked;
+  const n = RAW.length;
+  const parent = new Array(n);
+  for(let i=0;i<n;i++) parent[i]=i;
+  const find = i => { let r=i; while(parent[r]!==r) r=parent[r]; let c=i; while(c!==r){ const p=parent[c]; parent[c]=r; c=p; } return r; };
+  const union = (a,b)=>{ const ra=find(a), rb=find(b); if(ra!==rb) parent[ra]=rb; };
+
+  // ЭТАП 1: точные совпадения O(n)
+  showProgress('Поиск точных совпадений (телефон/email/сайт/компания)...', 55);
+  await sleep(0);
+  
+  const idxPhone={}, idxEmail={}, idxWeb={}, idxName={}, idxCompany={};
+  RAW.forEach((r,i)=>{
+    if(byP) r.phones.forEach(p => { if(idxPhone[p]!==undefined) union(idxPhone[p],i); else idxPhone[p]=i; });
+    if(byE) r.emails.forEach(e => { if(idxEmail[e]!==undefined) union(idxEmail[e],i); else idxEmail[e]=i; });
+    if(byW) r.domains.forEach(d => { if(idxWeb[d]!==undefined) union(idxWeb[d],i); else idxWeb[d]=i; });
+    // НОВОЕ: компания
+    if(byC && r.company){
+      const c = String(r.company).trim().toLowerCase();
+      if(c && c.length>=2){
+        if(idxCompany[c]!==undefined) union(idxCompany[c],i);
+        else idxCompany[c]=i;
+      }
+    }
+    if(byN && !isGenericName(r.name)){
+      const c = cleanName(r.name);
+      if(c && c.length>=4){
+        if(idxName[c]!==undefined) union(idxName[c],i);
+        else idxName[c]=i;
+      }
+    }
+  });
+
+  // ЭТАП 2: нечёткое сравнение имён
+  if(byN && !CANCELLED){
+    showProgress('Нечёткое сравнение имён...', 70);
+    await sleep(0);
+    
+    const blocks = {};
+    RAW.forEach((r,i)=>{
+      if(isGenericName(r.name)) return;
+      const c = cleanName(r.name);
+      if(!c || c.length<4) return;
+      const key = c.slice(0,3) + '_' + Math.floor(c.length/5)*5;
+      (blocks[key] = blocks[key]||[]).push([i,c]);
+    });
+    
+    const blockKeys = Object.keys(blocks);
+    let processed = 0;
+    const CHUNK = 200;
+    
+    for(let bi=0; bi<blockKeys.length && !CANCELLED; bi+=CHUNK){
+      const end = Math.min(bi+CHUNK, blockKeys.length);
+      for(let k=bi; k<end && !CANCELLED; k++){
+        const list = blocks[blockKeys[k]];
+        if(list.length < 2) continue;
+        
+        let pairCount = 0;
+        for(let a=0; a<list.length && !CANCELLED; a++){
+          for(let b=a+1; b<list.length && !CANCELLED; b++){
+            if(++pairCount % 2000 === 0) await sleep(0);
+            if(find(list[a][0])===find(list[b][0])) continue;
+            if(Math.abs(list[a][1].length-list[b][1].length)>4) continue;
+            if(sim(list[a][1],list[b][1])>=th) union(list[a][0],list[b][0]);
+          }
+        }
+      }
+      processed += CHUNK;
+      const pct = 70 + (processed/blockKeys.length)*20;
+      showProgress(`Нечёткое сравнение имён... (${blockKeys.length} блоков, обработано ${Math.min(processed,blockKeys.length)})`, Math.min(90,pct));
+      await sleep(0);
+    }
+  }
+
+  if(CANCELLED){
+    showProgress('❌ Отменено пользователем', 100);
+    document.getElementById('cancelBtn').style.display = 'none';
+    return;
+  }
+
+  // ЭТАП 3: собираем группы
+  showProgress('Сборка групп...', 92);
+  await sleep(0);
+  
+  const groups={};
+  RAW.forEach((_,i)=>{ const r=find(i); (groups[r]=groups[r]||[]).push(i); });
+  const dups = Object.values(groups).filter(g=>g.length>1);
+
+  // ЭТАП 4: подсчёт причин С РАННИМ ВЫХОДОМ
+  showProgress('Подсчёт причин совпадений...', 95);
+  await sleep(0);
+  
+  const groupReasons = dups.map((g,gi)=>{
+    const reasons = {phone:new Set(), email:new Set(), web:new Set(), name:new Set(), company:new Set()};
+    let foundAll = false;
+    for(let a=0; a<g.length && !foundAll; a++){
+      for(let b=a+1; b<g.length && !foundAll; b++){
+        const A=RAW[g[a]], B=RAW[g[b]];
+        if(reasons.phone.size===0) A.phones.forEach(p=>{ if(B.phones.includes(p)) reasons.phone.add(p); });
+        if(reasons.email.size===0) A.emails.forEach(e=>{ if(B.emails.includes(e)) reasons.email.add(e); });
+        if(reasons.web.size===0) A.domains.forEach(d=>{ if(B.domains.includes(d)) reasons.web.add(d); });
+        if(reasons.company.size===0 && A.company && B.company){
+          if(String(A.company).trim().toLowerCase() === String(B.company).trim().toLowerCase()){
+            reasons.company.add(A.company);
+          }
+        }
+        if(reasons.name.size===0 && !isGenericName(A.name) && !isGenericName(B.name)){
+          const s = sim(cleanName(A.name),cleanName(B.name));
+          if(s>=th) reasons.name.add(`${A.name} ≈ ${B.name} (${s.toFixed(2)})`);
+        }
+        const channelsChecked = (byP?1:0)+(byE?1:0)+(byW?1:0)+(byN?1:0)+(byC?1:0);
+        const channelsFound = (reasons.phone.size>0?1:0)+(reasons.email.size>0?1:0)+(reasons.web.size>0?1:0)+(reasons.name.size>0?1:0)+(reasons.company.size>0?1:0);
+        if(channelsFound >= channelsChecked) foundAll = true;
+      }
+    }
+    return reasons;
+  });
+
+  dups.sort((a,b)=>b.length-a.length);
+  
+  showProgress('Рендеринг...', 100);
+  await sleep(10);
+  
+  renderStats(RAW.length, dups.length, dups.flat().length);
+  renderGroups(dups, groupReasons);
+  window._groups = dups;
+  window._groupReasons = groupReasons;
+  
+  document.getElementById('cancelBtn').style.display = 'none';
+  setTimeout(hideProgress, 500);
+}
+
+/* ============ РЕНДЕР ============ */
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmtPhone(p){ return p ? p.replace(/(\d{3})(\d{3})(\d{2})(\d{2})/,'+7 $1 $2 $3-$4') : '—'; }
+
+function renderStats(total,groups,dupRows){
+  const el=document.getElementById('stats'); el.style.display='grid';
+  el.innerHTML=`
+    <div class="stat-card"><div class="label">Всего записей</div><div class="value">${total}</div></div>
+    <div class="stat-card"><div class="label">Групп дублей</div><div class="value">${groups}</div></div>
+    <div class="stat-card"><div class="label">Строк в дублях</div><div class="value">${dupRows}</div></div>
+    <div class="stat-card"><div class="label">Уникальных</div><div class="value">${total-dupRows+groups}</div></div>`;
+}
+
+const INITIAL_RENDER = 30;
+
+function renderGroups(dups, groupReasons){
+  const el=document.getElementById('results');
+  if(!dups.length){ el.innerHTML='<div class="empty">✅ Дубли не найдены</div>'; return; }
+
+  const toShow = dups.slice(0, INITIAL_RENDER);
+  el.innerHTML = toShow.map((g,gi)=>renderGroupHTML(g, groupReasons[gi], gi)).join('');
+  window._renderedCount = INITIAL_RENDER;
+  
+  if(dups.length > INITIAL_RENDER){
+    el.innerHTML += `<div class="load-more"><button id="loadMoreBtn">Показать ещё (${dups.length - INITIAL_RENDER} групп)</button></div>`;
+    document.getElementById('loadMoreBtn').onclick = loadMore;
+  }
+}
+
+function renderGroupHTML(g, r, gi){
+  const badges = [];
+  if(r.phone.size) badges.push(`<span class="badge phone">📞 телефон</span>`);
+  if(r.email.size) badges.push(`<span class="badge email">✉️ email</span>`);
+  if(r.web.size) badges.push(`<span class="badge web">🌐 сайт</span>`);
+  if(r.name.size) badges.push(`<span class="badge name">👤 имя</span>`);
+  if(r.company.size) badges.push(`<span class="badge company">🏢 компания</span>`);
+  
+  const matchDetails = [];
+  if(r.phone.size) matchDetails.push(`<b>Общий телефон:</b> ${[...r.phone].slice(0,3).map(fmtPhone).join(', ')}${r.phone.size>3?' и ещё '+(r.phone.size-3):''}`);
+  if(r.email.size) matchDetails.push(`<b>Общий email:</b> ${[...r.email].slice(0,3).join(', ')}${r.email.size>3?' и ещё '+(r.email.size-3):''}`);
+  if(r.web.size) matchDetails.push(`<b>Общий сайт:</b> ${[...r.web].slice(0,3).join(', ')}${r.web.size>3?' и ещё '+(r.web.size-3):''}`);
+  if(r.company.size) matchDetails.push(`<b>Общая компания:</b> ${[...r.company].join(', ')}`);
+  if(r.name.size) matchDetails.push(`<b>Похожие имена:</b> ${[...r.name].slice(0,2).join('; ')}${r.name.size>2?' и ещё '+(r.name.size-2):''}`);
+  
+  const rows=g.slice(0,10).map((i,k)=>{ const rec=RAW[i]; return `<tr>
+    <td>${k===0?'⭐':''}</td><td>${esc(rec.id)}</td>
+    <td><strong>${esc(rec.name)}</strong><div class="muted">${esc(rec.sub||'')}</div></td>
+    <td class="company-cell">${esc(rec.company||'—')}</td>
+    <td>${rec.phones.slice(0,2).map(fmtPhone).join('<br>')||'—'}</td>
+    <td>${rec.emails.slice(0,2).join('<br>')||'—'}</td>
+    <td>${rec.domains.slice(0,2).join('<br>')||'—'}</td>
+    <td>${esc(rec.stage||'')}</td><td>${esc(rec.manager||'')}</td>
+    <td class="muted">${esc(rec.created||'')}</td></tr>`; }).join('');
+  
+  const bigGroupWarning = g.length > 10 ? `<div class="big-group-warning">⚠️ Показаны первые 10 из ${g.length} записей. Экспортируйте в XLSX для полного списка.</div>` : '';
+  
+  return `<details class="group" ${gi<5?'open':''}>
+    <summary class="group-header">
+      <div>
+        <span class="chevron">▶</span> <b>Группа #${gi+1}</b>
+        <span class="muted">· ${g.length} записей</span> ${badges.join('')}
+      </div>
+      <div class="actions">
+        <button class="btn-sm primary" onclick="event.stopPropagation(); copyGroupIds(${gi})">📋 ID группы</button>
+      </div>
+    </summary>
+    <div style="padding:10px 18px 0;">
+      <div class="match-reason">${matchDetails.join('<br>')}</div>
+    </div>
+    ${bigGroupWarning}
+    <table>
+      <thead><tr><th></th><th>ID</th><th>Название</th><th>Компания</th><th>Телефон</th><th>Email</th><th>Сайт</th><th>Тип/Этап</th><th>Отв.</th><th>Создано</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </details>`;
+}
+
+function loadMore(){
+  const dups = window._groups;
+  const groupReasons = window._groupReasons;
+  const start = window._renderedCount;
+  const end = Math.min(start + 50, dups.length);
+  
+  const html = dups.slice(start, end).map((g,i)=>renderGroupHTML(g, groupReasons[start+i], start+i)).join('');
+  const btn = document.getElementById('loadMoreBtn');
+  btn.parentElement.insertAdjacentHTML('beforebegin', html);
+  
+  window._renderedCount = end;
+  
+  if(end < dups.length){
+    btn.textContent = `Показать ещё (${dups.length - end} групп)`;
+  } else {
+    btn.parentElement.remove();
+  }
+}
+
+/* ============ ЭКСПОРТ ============ */
+function toast(msg){
+  const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2500);
+}
+
+document.getElementById('exportBtn').onclick=()=>{
+  if(!window._groups) return;
+  const out=[];
+  window._groups.forEach((g,gi)=>{
+    const r = window._groupReasons[gi];
+    const reasons = [];
+    if(r.phone.size) reasons.push('телефон: '+[...r.phone].join(', '));
+    if(r.email.size) reasons.push('email: '+[...r.email].join(', '));
+    if(r.web.size) reasons.push('сайт: '+[...r.web].join(', '));
+    if(r.company.size) reasons.push('компания: '+[...r.company].join(', '));
+    if(r.name.size) reasons.push('имя: '+[...r.name].join('; '));
+    g.forEach((i,k)=>{ const rec=RAW[i];
+      out.push({
+        'Группа':gi+1,'ID':rec.id,'Название':rec.name,'Компания':rec.company,'Контакт':rec.sub,
+        'Телефон':rec.phones.join(' / '),'Email':rec.emails.join(' / '),'Сайт':rec.domains.join(' / '),
+        'Тип/Этап':rec.stage,'Ответственный':rec.manager,'Дата создания':rec.created,
+        'Причина объединения':reasons.join('; '),
+        'Рекомендация':k===0?'ОСТАВИТЬ (основная)':'УДАЛИТЬ (дубль)'
+      });
+    });
+  });
+  const ws=XLSX.utils.json_to_sheet(out);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Дубли');
+  XLSX.writeFile(wb,`duplicates_${TYPE}_${new Date().toISOString().slice(0,10)}.xlsx`);
+  toast(`Экспортировано ${out.length} записей`);
+};
+
+document.getElementById('copyIdsBtn').onclick=()=>{
+  if(!window._groups) return;
+  const ids = [];
+  window._groups.forEach(g=>{ g.forEach((_,k)=>{ if(k>0) ids.push(RAW[_].id); }); });
+  if(!ids.length){ toast('Нет ID для копирования'); return; }
+  navigator.clipboard.writeText(ids.join('\n')).then(()=>toast(`Скопировано ${ids.length} ID`));
+};
+
+function copyGroupIds(gi){
+  const g = window._groups[gi];
+  const ids = g.map(i=>RAW[i].id);
+  navigator.clipboard.writeText(ids.join('\n')).then(()=>toast(`Скопировано ${ids.length} ID`));
+}
+
+/* ============ UI ============ */
+const dz=document.getElementById('dropzone'), fi=document.getElementById('fileInput');
+dz.onclick=()=>fi.click();
+dz.ondragover=e=>{e.preventDefault();dz.classList.add('drag');};
+dz.ondragleave=()=>dz.classList.remove('drag');
+dz.ondrop=e=>{e.preventDefault();dz.classList.remove('drag');if(e.dataTransfer.files[0])parseFile(e.dataTransfer.files[0]);};
+fi.onchange=e=>{if(e.target.files[0]){parseFile(e.target.files[0]);e.target.value='';}};
+document.getElementById('threshold').oninput=e=>document.getElementById('thresholdVal').textContent=parseFloat(e.target.value).toFixed(2);
+document.getElementById('reanalyze').onclick=()=>{ if(RAW.length) analyze(); else alert('Сначала загрузите файл'); };
+document.getElementById('cancelBtn').onclick=()=>{ CANCELLED = true; toast('⏹ Отмена...'); };
+['byPhone','byEmail','byWeb','byName','byCompany'].forEach(id=>{
+  document.getElementById(id).onchange=()=>{ if(RAW.length) analyze(); };
+});
+document.getElementById('clearBtn').onclick = () => {
+  if (!RAW.length && document.getElementById('controls').style.display === 'none') {
+    alert('Нечего очищать');
+    return;
+  }
+  if (confirm('Удалить все данные?')) {
+    clearAll();
+    document.getElementById('controls').style.display = 'none';
+    document.getElementById('fileInfo').textContent = '';
+    document.getElementById('fileInput').value = '';
+    toast('✅ Очищено');
+  }
+};
+</script>
+
+</body>
+</html>
